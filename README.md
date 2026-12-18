@@ -23,6 +23,8 @@ npm run dev
 
 打开 <http://localhost:3010>。首次载入需要使用摄像头的功能时，浏览器会请求摄像头权限；拒绝或没有摄像头也可以完整体验（用鼠标与按钮触发全部特效）。
 
+> Windows 用户也可以直接双击项目根目录的 `一键启动.bat`：脚本会自动检查 Node.js、首次安装依赖、启动服务并打开浏览器。
+
 > 手势模型与 WASM 已内置在 `public/models/hand_landmarker.task` 与 `public/mediapipe/wasm/`，无需联网下载。若缺失，可执行 `npm run download-model`，或从 `node_modules/@mediapipe/tasks-vision/wasm/` 复制 WASM 文件到 `public/mediapipe/wasm/`。
 
 构建生产版本：
