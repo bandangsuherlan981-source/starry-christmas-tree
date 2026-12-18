@@ -1,129 +1,218 @@
-
-import React, { useRef } from 'react';
-import { Environment, OrbitControls, ContactShadows } from '@react-three/drei';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette, Noise } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
 import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
 import { Foliage } from './Foliage';
+import { Garland } from './Garland';
 import { Ornaments } from './Ornaments';
 import { Polaroids } from './Polaroids';
 import { TreeStar } from './TreeStar';
+import { Backdrop, FloorGlow, Snowfall } from './Atmosphere';
+import { Fireworks } from './Fireworks';
+import { MeteorShower } from './MeteorShower';
+import { WishHeart } from './WishHeart';
+import { GlowGift, TreeHalo } from './GlowGift';
 import { TreeMode } from '../types';
+import { Theme } from '../themes';
+
+export interface HandPositionState {
+  x: number;
+  y: number;
+  detected: boolean;
+}
 
 interface ExperienceProps {
   mode: TreeMode;
-  handPosition: { x: number; y: number; detected: boolean };
+  active: boolean;
+  handPositionRef: { current: HandPositionState };
+  handDetected: boolean;
   uploadedPhotos: string[];
   twoHandsDetected: boolean;
   onClosestPhotoChange?: (photoUrl: string | null) => void;
+  theme: Theme;
+  snowOn: boolean;
+  fireworksTrigger: number;
+  meteorTrigger: number;
+  wishTrigger: number;
 }
 
-export const Experience: React.FC<ExperienceProps> = ({ mode, handPosition, uploadedPhotos, twoHandsDetected, onClosestPhotoChange }) => {
-  const controlsRef = useRef<any>(null);
+const TARGET_Y = 2.9;
+const INTRO_DURATION = 2.4;
 
-  // Update camera rotation based on hand position
-  useFrame((_, delta) => {
-    if (controlsRef.current && handPosition.detected) {
-      const controls = controlsRef.current;
-      
-      // Map hand position to spherical coordinates
-      // x: 0 (left) to 1 (right) -> azimuthal angle (horizontal rotation)
-      // y: 0 (top) to 1 (bottom) -> polar angle (vertical tilt)
-      
-      // Target azimuthal angle: increased range for larger rotation
-      const targetAzimuth = (handPosition.x - 0.5) * Math.PI * 3; // Increased from 2 to 3
-      
-      // Adjust Y mapping so natural hand position gives best view
-      // Offset Y so hand at 0.4-0.5 range gives centered view
-      const adjustedY = (handPosition.y - 0.2) * 2.0; // Increased sensitivity from 1.5 to 2.0
-      const clampedY = Math.max(0, Math.min(1, adjustedY)); // Clamp to 0-1
-      
-      // Target polar angle: PI/4 to PI/1.8 (constrained vertical angle)
-      const minPolar = Math.PI / 4;
-      const maxPolar = Math.PI / 1.8;
-      const targetPolar = minPolar + clampedY * (maxPolar - minPolar);
-      
-      // Get current angles
+const END_POSITION = new THREE.Vector3(0, 4.8, 23.5);
+const START_POSITION = new THREE.Vector3(7.8, 7.2, 29.2);
+const START_TARGET = new THREE.Vector3(0, 3.8, 0);
+const END_TARGET = new THREE.Vector3(0, TARGET_Y, 0);
+
+export const Experience: React.FC<ExperienceProps> = ({
+  mode,
+  active,
+  handPositionRef,
+  handDetected,
+  uploadedPhotos,
+  twoHandsDetected,
+  onClosestPhotoChange,
+  theme,
+  snowOn,
+  fireworksTrigger,
+  meteorTrigger,
+  wishTrigger,
+}) => {
+  const controlsRef = useRef<any>(null);
+  const introRef = useRef({ active: false, t: 0 });
+  const [introDone, setIntroDone] = useState(false);
+  const targetVec = useMemo(() => new THREE.Vector3(0, TARGET_Y, 0), []);
+
+  // Cinematic dolly-in every time the scene becomes active
+  useEffect(() => {
+    if (!active) {
+      introRef.current.active = false;
+      return;
+    }
+
+    introRef.current = { active: true, t: 0 };
+    setIntroDone(false);
+
+    const controls = controlsRef.current;
+    if (controls) {
+      controls.object.position.copy(START_POSITION);
+      controls.target.copy(START_TARGET);
+      controls.update();
+    }
+
+    const timer = window.setTimeout(() => {
+      introRef.current.active = false;
+      introRef.current.t = 1;
+      const activeControls = controlsRef.current;
+      if (activeControls) {
+        activeControls.object.position.copy(END_POSITION);
+        activeControls.target.copy(END_TARGET);
+        activeControls.update();
+      }
+      setIntroDone(true);
+    }, INTRO_DURATION * 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [active]);
+
+  useFrame((state, delta) => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const dt = Math.min(delta, 0.05);
+
+    // 1. Camera intro
+    if (active && introRef.current.active) {
+      introRef.current.t = Math.min(1, introRef.current.t + dt / INTRO_DURATION);
+      const t = introRef.current.t;
+      const eased = 1 - Math.pow(1 - t, 4);
+      state.camera.position.lerpVectors(START_POSITION, END_POSITION, eased);
+      controls.target.lerpVectors(START_TARGET, END_TARGET, eased);
+      controls.update();
+      return;
+    }
+
+    // 2. Hand-driven orbit
+    const hand = handPositionRef.current;
+    if (active && hand.detected) {
+      const targetAzimuth = (hand.x - 0.5) * Math.PI * 2.2;
+      const minPolar = Math.PI * 0.25;
+      const maxPolar = Math.PI * 0.53;
+      const yFraction = THREE.MathUtils.clamp((hand.y - 0.14) / 0.46, 0, 1);
+      const targetPolar = minPolar + yFraction * (maxPolar - minPolar);
+
       const currentAzimuth = controls.getAzimuthalAngle();
       const currentPolar = controls.getPolarAngle();
-      
-      // Calculate angle differences (handle wrapping for azimuth)
+
       let azimuthDiff = targetAzimuth - currentAzimuth;
-      if (azimuthDiff > Math.PI) azimuthDiff -= Math.PI * 2;
-      if (azimuthDiff < -Math.PI) azimuthDiff += Math.PI * 2;
-      
-      // Smoothly interpolate angles
-      const lerpSpeed = 8; // Increased from 5 to 8 for faster response
-      const newAzimuth = currentAzimuth + azimuthDiff * delta * lerpSpeed;
-      const newPolar = currentPolar + (targetPolar - currentPolar) * delta * lerpSpeed;
-      
-      // Calculate new camera position in spherical coordinates
+      while (azimuthDiff > Math.PI) azimuthDiff -= Math.PI * 2;
+      while (azimuthDiff < -Math.PI) azimuthDiff += Math.PI * 2;
+
+      const smooth = 1 - Math.exp(-dt * 6.5);
+      const newAzimuth = currentAzimuth + azimuthDiff * smooth;
+      const newPolar = currentPolar + (targetPolar - currentPolar) * smooth;
+
       const radius = controls.getDistance();
-      const targetY = 4; // Tree center height
-      
       const x = radius * Math.sin(newPolar) * Math.sin(newAzimuth);
-      const y = targetY + radius * Math.cos(newPolar);
+      const y = TARGET_Y + radius * Math.cos(newPolar);
       const z = radius * Math.sin(newPolar) * Math.cos(newAzimuth);
-      
-      // Update camera position and target
+
       controls.object.position.set(x, y, z);
-      controls.target.set(0, targetY, 0);
+      controls.target.copy(END_TARGET);
       controls.update();
     }
   });
+
   return (
     <>
-      <OrbitControls 
+      <OrbitControls
         ref={controlsRef}
-        enablePan={false} 
-        minPolarAngle={Math.PI / 4} 
-        maxPolarAngle={Math.PI / 1.8}
-        minDistance={10}
-        maxDistance={30}
+        makeDefault
+        target={targetVec}
+        enablePan={false}
+        minPolarAngle={Math.PI * 0.2}
+        maxPolarAngle={Math.PI * 0.54}
+        minDistance={11}
+        maxDistance={36}
         enableDamping
-        dampingFactor={0.05}
-        enabled={true}
+        dampingFactor={0.06}
+        rotateSpeed={0.55}
+        zoomSpeed={0.7}
+        autoRotate={active && introDone && !handDetected}
+        autoRotateSpeed={0.32}
       />
 
-      {/* Lighting Setup for Maximum Luxury */}
-      <Environment preset="lobby" background={false} blur={0.8} />
-      
-      <ambientLight intensity={0.2} color="#004422" />
-      <spotLight 
-        position={[10, 20, 10]} 
-        angle={0.2} 
-        penumbra={1} 
-        intensity={2} 
-        color="#fff5cc" 
-        castShadow 
-      />
-      <pointLight position={[-10, 5, -10]} intensity={1} color="#D4AF37" />
+      {/* Locally rendered studio environment — no network HDRI required */}
+      <Environment key={theme.id} resolution={256} frames={1} background={false}>
+        <color attach="background" args={[theme.scene.envBg]} />
+        <Lightformer form="rect" intensity={3.2} color={theme.scene.star} position={[7, 8, 6]} scale={[10, 10, 1]} />
+        <Lightformer form="ring" intensity={2.2} color={theme.scene.floorGlow} position={[-7, 4, -5]} scale={6} />
+        <Lightformer form="rect" intensity={1.4} color={theme.scene.foliageB} position={[0, -4, 6]} scale={[14, 4, 1]} />
+        <Lightformer form="rect" intensity={1.3} color={theme.scene.garlandA} position={[0, 9, -8]} scale={[12, 5, 1]} />
+      </Environment>
+
+      <ambientLight intensity={0.38} color={theme.scene.horizon} />
+      <spotLight position={[9, 15, 10]} angle={0.42} penumbra={1} intensity={2.5} color={theme.scene.star} />
+      <pointLight position={[-9, 4, -6]} intensity={1.5} color={theme.scene.floorGlow} />
+      <pointLight position={[0, 2, 8]} intensity={0.65} color={theme.scene.garlandA} />
+
+      <Backdrop theme={theme} />
+      <TreeHalo theme={theme} />
+      <FloorGlow theme={theme} mode={mode} />
+      <Snowfall active={active && snowOn} theme={theme} />
 
       <group position={[0, -5, 0]}>
-        <Foliage mode={mode} count={12000} />
-        <Ornaments mode={mode} count={600} />
-        <Polaroids mode={mode} uploadedPhotos={uploadedPhotos} twoHandsDetected={twoHandsDetected} onClosestPhotoChange={onClosestPhotoChange} />
-        <TreeStar mode={mode} />
-        
-        {/* Floor Reflections */}
-        <ContactShadows 
-          opacity={0.7} 
-          scale={30} 
-          blur={2} 
-          far={4.5} 
-          color="#000000" 
+        <Foliage mode={mode} theme={theme} count={24000} />
+        <Garland mode={mode} theme={theme} count={1600} />
+        <Ornaments mode={mode} count={160} theme={theme} />
+        <Polaroids
+          mode={mode}
+          uploadedPhotos={uploadedPhotos}
+          twoHandsDetected={active && twoHandsDetected}
+          onClosestPhotoChange={onClosestPhotoChange}
+          theme={theme}
         />
+        <TreeStar mode={mode} theme={theme} />
       </group>
 
-      <EffectComposer enableNormalPass={false}>
-        <Bloom 
-          luminanceThreshold={0.8} 
-          mipmapBlur 
-          intensity={1.5} 
-          radius={0.6}
-        />
-        <Vignette eskil={false} offset={0.1} darkness={0.7} />
-        <Noise opacity={0.02} blendFunction={BlendFunction.OVERLAY} />
+      <GlowGift theme={theme} mode={mode} position={[5.15, -4.97, 1.55]} rotation={-0.7} scale={1.22} />
+      <GlowGift
+        theme={theme}
+        mode={mode}
+        position={[-5.05, -4.97, 1.2]}
+        rotation={0.78}
+        scale={0.95}
+        variant="rose"
+      />
+      <Fireworks trigger={fireworksTrigger} theme={theme} />
+      <MeteorShower trigger={meteorTrigger} theme={theme} />
+      <WishHeart trigger={wishTrigger} theme={theme} />
+
+      <EffectComposer enableNormalPass={false} multisampling={0}>
+        <Bloom luminanceThreshold={0.8} mipmapBlur intensity={0.74} radius={0.64} />
+        <Vignette eskil={false} offset={0.16} darkness={0.72} />
+        <Noise opacity={0.022} blendFunction={BlendFunction.OVERLAY} />
       </EffectComposer>
     </>
   );

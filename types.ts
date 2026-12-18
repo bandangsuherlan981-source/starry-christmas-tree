@@ -1,6 +1,16 @@
 export enum TreeMode {
   CHAOS = 'CHAOS',
-  FORMED = 'FORMED'
+  FORMED = 'FORMED',
+}
+
+export type ThemeId = 'blush' | 'emerald' | 'ice';
+
+export type GestureAction = 'fireworks' | 'meteor' | 'wish' | 'theme';
+
+export interface CardData {
+  recipient: string;
+  message: string;
+  sender: string;
 }
 
 export interface Coordinates {
