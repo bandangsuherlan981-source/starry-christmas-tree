@@ -29,3 +29,6 @@ dist-ssr
 
 # Delivery screenshots (watermarked) for listing use
 !docs/xianyu/screenshots/*.jpg
+
+# Delivery zip archives
+*.zip
