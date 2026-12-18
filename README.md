@@ -1,6 +1,6 @@
 # 星光圣诞树 · A Starry Christmas
 
-> 基于 [blackboxo/christmas-tree](https://github.com/blackboxo/christmas-tree) 升级的沉浸式 3D 互动圣诞树：先出现一张可定制的圣诞贺卡，点击「确认开启」后，万千星光聚成一棵分层蓬松的粉色发光圣诞树；保留并强化了手势交互、粒子特效与照片回忆功能。
+> 在原开源项目 blackboxo/christmas-tree 基础上升级的沉浸式 3D 互动圣诞树：先出现一张可定制的圣诞贺卡，点击「确认开启」后，万千星光聚成一棵分层蓬松的粉色发光圣诞树；保留并强化了手势交互、粒子特效与照片回忆功能。
 
 ## ✨ 升级亮点
 
@@ -156,8 +156,8 @@ public/
 
 ## 🙏 灵感与致谢
 
-- 原始项目：[blackboxo/christmas-tree](https://github.com/blackboxo/christmas-tree)（手控 3D 圣诞树、CHAOS ↔ FORMED 双坐标粒子体系、拍立得与分享架构）
+- 原始项目：blackboxo/christmas-tree（手控 3D 圣诞树、CHAOS ↔ FORMED 双坐标粒子体系、拍立得与分享架构）
 - 视觉风格参考：用户提供的参考视频（雪山夜空、酒红丝绒地面、粉白发光树、同心光环、发光礼物盒与手写体标题）
-- 开源生态：[React Three Fiber](https://github.com/pmndrs/react-three-fiber)、[drei](https://github.com/pmndrs/drei)、[postprocessing](https://github.com/pmndrs/postprocessing)、[MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)
+- 开源生态：React Three Fiber、drei、postprocessing、MediaPipe Hand Landmarker
 
 Merry Christmas & Happy New Year 🎄✨
